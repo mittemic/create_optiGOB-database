@@ -3,6 +3,56 @@ import sqlite3
 import pandas as pd
 import csv
 
+def complete_data(data, year_idx):
+
+    for i in range(year_idx + 1, len(data)):
+        for j in range(len(data[0])):
+            if j == 0:
+                data[i][j] = int(data[i][j])
+            else:
+                try:
+                    data[i][j] = float(data[i][j])
+                except:
+                    pass
+
+    i = year_idx + 2
+    while i < len(data):
+        if data[i][0] != data[i-1][0] + 1:
+            missing_year = data[i-1][0] + 1
+            new_entry = [missing_year]
+            while len(new_entry) < len(data[i]):
+                new_entry.append(None)
+            data.insert(i, new_entry)
+        else:
+            i += 1
+
+    for j in range(1, len(data[0])):
+        for i in range(year_idx + 1, len(data)):
+            if data[i][j] is None or data[i][j] == '':
+                steps = 1
+                while i + steps < len(data) and (data[i+steps][j] is None or data[i+steps][j] == ''):
+                    steps += 1
+
+                if isinstance(data[i-1][j], (int, float)):
+                    base_value = data[i-1][j]
+                    if i + steps == len(data):
+                        target_value = base_value
+                    else:
+                        target_value = data[i+steps][j]
+                else:
+                    if i + steps == len(data):
+                        print("something went wrong filling in data!")
+                        base_value = 0
+                        target_value = 0
+                    else:
+                        target_value = target_value = data[i+steps][j]
+                        base_value = target_value
+
+                for k in range(steps):
+                    data[i+k][j] = base_value + (k+1) / (steps+1) * (target_value - base_value)
+
+    return data
+
 def create_table(table_name, csv_path, csv_file):
     print(f"Importing '{csv_file}' into table '{table_name}'...")
 
@@ -22,6 +72,8 @@ def create_table(table_name, csv_path, csv_file):
     variable_title_list = [data[indices['year']][1]]
     while variable_title_list[0] != data[indices['year']][1 + len(variable_title_list)]:
         variable_title_list.append(data[indices['year']][1 + len(variable_title_list)])
+
+    data = complete_data(data, indices['year'])
 
     years = []
     variable_list = a = [[] for _ in range(len(variable_title_list))]
