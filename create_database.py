@@ -1,7 +1,6 @@
-import os
 import sqlite3
 import pandas as pd
-import csv
+import math
 
 def complete_data(data, year_idx):
 
@@ -28,7 +27,7 @@ def complete_data(data, year_idx):
 
     for j in range(1, len(data[0])):
         for i in range(year_idx + 1, len(data)):
-            if data[i][j] is None or data[i][j] == '':
+            if data[i][j] is None or data[i][j] == '' or math.isnan(data[i][j]):
                 steps = 1
                 while i + steps < len(data) and (data[i+steps][j] is None or data[i+steps][j] == ''):
                     steps += 1
@@ -45,7 +44,7 @@ def complete_data(data, year_idx):
                         base_value = 0
                         target_value = 0
                     else:
-                        target_value = target_value = data[i+steps][j]
+                        target_value = data[i+steps][j]
                         base_value = target_value
 
                 for k in range(steps):
@@ -53,13 +52,7 @@ def complete_data(data, year_idx):
 
     return data
 
-def create_table(table_name, csv_path, csv_file):
-    print(f"Importing '{csv_file}' into table '{table_name}'...")
-
-    with open(csv_path, newline='') as f:
-        reader = csv.reader(f)
-        data = list(reader)
-
+def create_table(data): #table_name, csv_path, csv_file):
     indices = {}
     for i in range(10):
         indices.update({data[i][0].lower() : i})
@@ -76,14 +69,13 @@ def create_table(table_name, csv_path, csv_file):
     data = complete_data(data, indices['year'])
 
     years = []
-    variable_list = a = [[] for _ in range(len(variable_title_list))]
+    variable_list = [[] for _ in range(len(variable_title_list))]
     parameter_list = [[] for _ in range(len(parameter_name_list))]
 
     j = 1
     while j < len(data[0]):
         for i in range(indices['year'] + 1, len(data)):
             years.append(int(data[i][0]))
-            p = 0
             for p in range(len(parameter_name_list)):
                 param_value = data[indices[parameter_name_list[p]]][j]
                 if param_value != '':
@@ -106,15 +98,7 @@ def create_table(table_name, csv_path, csv_file):
     df = pd.DataFrame(data=d)
     return df
 
-def create_protein_content(csv_path, csv_file):
-    table_name = "protein_content"
-
-    print(f"Importing '{csv_file}' into table '{table_name}'...")
-
-    with open(csv_path, newline='') as f:
-        reader = csv.reader(f)
-        data = list(reader)
-
+def create_protein_content(data):
     types = []
     conversions = []
     for i in range(1, len(data)):
@@ -125,46 +109,34 @@ def create_protein_content(csv_path, csv_file):
     df = pd.DataFrame(data=d)
     return df
 
-def csvs_to_sqlite(csv_folder, sqlite_db_path):
-    """
-    Reads all CSV files in a folder and stores them as separate tables
-    in a single SQLite database file.
-
-    Parameters:
-        csv_folder (str): Path to the folder containing CSV files.
-        sqlite_db_path (str): Path to the SQLite database file to create or update.
-    """
-    # Connect (or create) the SQLite database
+def excel_to_sqlite(excel_path, sqlite_db_path):
     conn = sqlite3.connect(sqlite_db_path)
-    cursor = conn.cursor()
 
-    # List all CSV files in the folder
-    csv_files = [f for f in os.listdir(csv_folder) if f.lower().endswith(".csv")]
+    xls_sheets = pd.ExcelFile(excel_path).sheet_names
+    for sheet in xls_sheets:
+        data = pd.read_excel(excel_path, sheet_name=sheet, header=None).values.tolist()
+        for i in range(len(data)):
+            for j in range(len(data[i])):
+                if isinstance(data[i][j], float) and math.isnan(data[i][j]):
+                    data[i][j] = ""
 
-    if not csv_files:
-        print("No CSV files found in the folder.")
-        return
+        print(f"Importing '{sheet}'...")
 
-    for csv_file in csv_files:
-        table_name = os.path.splitext(csv_file)[0]  # Use filename (without extension) as table name
-        csv_path = os.path.join(csv_folder, csv_file)
-
-        if "protein_content" in csv_file.lower():
-            df = create_protein_content(csv_path, csv_file)
+        if sheet == "protein_content":
+            df = create_protein_content(data)
         else:
-            df = create_table(table_name, csv_path, csv_file)
+            df = create_table(data)
 
-        df.to_sql(table_name, conn, if_exists='replace', index=False)
+        df.to_sql(sheet, conn, if_exists='replace', index=False)
 
-    # Commit changes and close
     conn.commit()
     conn.close()
-    print(f"\nAll CSV files imported successfully into '{sqlite_db_path}'.")
-
+    print(f"\nAll Excel sheets imported successfully into '{sqlite_db_path}'.")
 
 if __name__ == "__main__":
     # Example usage:
-    csv_folder = "csv_files"
+    excel_file_path = "optiGOB-template.xlsx"
     sqlite_db_path = "database/optigob.db"
 
-    csvs_to_sqlite(csv_folder, sqlite_db_path)
+    excel_to_sqlite(excel_file_path, sqlite_db_path)
+
