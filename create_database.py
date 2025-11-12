@@ -133,10 +133,80 @@ def excel_to_sqlite(excel_path, sqlite_db_path):
     conn.close()
     print(f"\nAll Excel sheets imported successfully into '{sqlite_db_path}'.")
 
+def get_variables_and_parameters(data):
+    parameters = []
+    variables = []
+    for j in range(1, len(data[0])):
+        variable = False
+        pivot_year = data[1][0]
+        pivot = None
+        for i in range(1, len(data)):
+            if data[i][0] == pivot_year:
+                pivot = data[i][j]
+            else:
+                if pivot != data[i][j]:
+                    variable = True
+        if variable or data[0][j] == "value":
+            variables.append(data[0][j])
+        else:
+            parameters.append(data[0][j])
+
+    return parameters, variables
+
+def sqlite_to_excel(db_path, excel_path):
+    conn = sqlite3.connect(db_path)
+
+    tables = pd.read_sql_query("SELECT name FROM sqlite_master WHERE type='table';", conn)
+
+    with pd.ExcelWriter(excel_path, engine='openpyxl') as writer:
+        for table_name in tables['name']:
+            df = pd.read_sql_query(f"SELECT * FROM {table_name}", conn)
+            data = [df.keys().tolist()] + df.values.tolist()
+
+            if data[0][0] == "year":
+
+                parameters, variables = get_variables_and_parameters(data)
+                if not variables:
+                    print(f"no variables in {table_name}")
+
+                new_data = []
+                for p in parameters:
+                    new_data.append([p])
+                new_data.append([data[0][0]])
+                new_data.append([data[1][0]])
+
+                i = 2
+                while data[i-1][0] + 1 == data[i][0] and i < len(data):
+                    new_data.append([data[i][0]])
+                    i += 1
+
+                k = 0
+                for i in range(1, len(data)):
+                    if not isinstance(data[i-1][0], int) or data[i][0] != data[i-1][0] + 1:
+                        k = 0
+                        new_data[len(parameters)].extend(variables)
+                    for j in range(1, len(data[0])):
+                        if k == 0 and data[0][j] in parameters:
+                            idx = parameters.index(data[0][j])
+                            for _ in variables:
+                                new_data[idx].append(data[i][j])
+                        elif data[0][j] in variables:
+                            new_data[len(parameters) + 1 + k].append(data[i][j])
+                    k += 1
+
+                data = new_data
+
+            df = pd.DataFrame(data)
+            df.to_excel(writer, sheet_name=table_name[:31], index=False, header=False)
+
+    conn.close()
+    print(f"Data successfully exported to {excel_path}")
+
+
 if __name__ == "__main__":
-    # Example usage:
     excel_file_path = "optiGOB-template.xlsx"
+    output_excel = "output.xlsx"
     sqlite_db_path = "database/optigob.db"
 
-    excel_to_sqlite(excel_file_path, sqlite_db_path)
-
+    # excel_to_sqlite(excel_file_path, sqlite_db_path)
+    sqlite_to_excel(sqlite_db_path, output_excel)
